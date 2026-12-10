@@ -31,7 +31,9 @@ export function VacancyResults({ result, compact = false }: { result: VacancyRes
   return (
     <div className="flex flex-col gap-3">
       <p className="text-muted-foreground">
-        {formatRange(result.query.range)} · 휴양림 {result.forests.length}곳 확인, 빈방 있는 곳 {withRooms.length}곳
+        {formatRange(result.query.range)}
+        {result.query.people ? ` · ${result.query.people}인 이상 객실` : " · 인원 제한 없음"} · 휴양림 {result.forests.length}곳 확인, 빈방
+        있는 곳 {withRooms.length}곳
         {checkedNoRooms > 0 && ` · ${checkedNoRooms}곳은 마감`}
       </p>
 

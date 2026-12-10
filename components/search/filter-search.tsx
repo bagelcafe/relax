@@ -5,7 +5,7 @@ import { RiBarChart2Line, RiSearchLine } from "@remixicon/react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -25,7 +25,7 @@ import {
 } from "@/lib/dates";
 import { FOREST_TYPE_LABEL, SIDO, SIDO_CODES, forestsInSido, type SidoCode } from "@/lib/forests/catalog";
 import { readJson } from "@/lib/http";
-import { MAX_RANGE_DAYS } from "@/lib/vacancy/schema";
+import { DEFAULT_PEOPLE, MAX_RANGE_DAYS } from "@/lib/vacancy/schema";
 import type { FacilityCategory, VacancyResult } from "@/lib/vacancy/types";
 
 const ALL_FORESTS = "all";
@@ -44,7 +44,7 @@ export function FilterSearch() {
   const [sido, setSido] = useState<SidoCode>("2");
   const [forestId, setForestId] = useState<string>(ALL_FORESTS);
   const [category, setCategory] = useState<FacilityCategory>("lodging");
-  const [people, setPeople] = useState("");
+  const [people, setPeople] = useState(String(DEFAULT_PEOPLE));
   const [state, setState] = useState<
     { status: "idle" } | { status: "loading" } | { status: "error"; message: string } | { status: "done"; result: VacancyResult }
   >({ status: "idle" });
@@ -210,7 +210,11 @@ export function FilterSearch() {
               placeholder="제한 없음"
               value={people}
               onChange={(e) => setPeople(e.target.value)}
+              aria-describedby="people-help"
             />
+            <FieldDescription id="people-help">
+              기본 {DEFAULT_PEOPLE}명입니다. 이 인원이 묵을 수 있는 객실만 보여 주고, 비우면 인원 제한 없이 찾습니다.
+            </FieldDescription>
           </Field>
         </FieldGroup>
 
