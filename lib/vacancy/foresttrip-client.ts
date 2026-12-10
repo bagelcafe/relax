@@ -14,6 +14,9 @@ const ROOMS_PER_REQUEST = 5;
 const USER_AGENT = "Mozilla/5.0 (compatible; relax-forest-vacancy/0.1)";
 /** NetFunnel action the month view page uses before its room-list request. */
 const ROOM_LIST_ACTION = "action8";
+const MAX_QUEUE_WAIT_MS = 30_000;
+/** Time kept after the NetFunnel wait for the room-list and availability requests themselves. */
+const QUEUE_DEADLINE_MARGIN_MS = 5_000;
 
 export class VacancyError extends Error {
   constructor(
@@ -40,9 +43,12 @@ export type MonthAvailability = {
 
 export type NightPrice = { date: string; price: number };
 
+/** `deadline` (epoch ms): give up waiting in the NetFunnel line before this time. */
+export type FetchOptions = { deadline?: number };
+
 /** Anything that can return one forest-month of availability. Lets tests and the service swap sources. */
 export interface AvailabilitySource {
-  fetchMonth(forestId: string, categoryCode: "01" | "02", yyyymm: string): Promise<MonthAvailability>;
+  fetchMonth(forestId: string, categoryCode: "01" | "02", yyyymm: string, options?: FetchOptions): Promise<MonthAvailability>;
   /** Nightly prices for one room from `start` (YYYY-MM-DD) for `nights` nights. Optional for sources without prices. */
   fetchPrices?(forestId: string, goodsId: string, start: string, nights: number): Promise<NightPrice[]>;
 }
@@ -73,12 +79,17 @@ export class ForesttripClient implements AvailabilitySource {
     private readonly netFunnel: NetFunnelClient = new NetFunnelClient(fetchImpl),
   ) {}
 
-  async fetchMonth(forestId: string, categoryCode: "01" | "02", yyyymm: string): Promise<MonthAvailability> {
+  async fetchMonth(
+    forestId: string,
+    categoryCode: "01" | "02",
+    yyyymm: string,
+    options: FetchOptions = {},
+  ): Promise<MonthAvailability> {
     const session = await this.getSession();
     const base = { insttId: forestId, upperGoodsClsscCd: categoryCode, srchDate: yyyymm, inqurSctin: "01" };
     const lastDay = toCompact(lastDayOfMonth(yyyymm));
 
-    const goodsResponse = await this.withTicket(ROOM_LIST_ACTION, (netfunnelKey) =>
+    const goodsResponse = await this.withTicket(ROOM_LIST_ACTION, options.deadline, (netfunnelKey) =>
       this.postJson(session, "/rep/or/sssn/selectRsrvtGoodsListForMonthRsrvt.do", {
         ...base,
         lastDay,
@@ -118,11 +129,16 @@ export class ForesttripClient implements AvailabilitySource {
   }
 
   /** Waits in the NetFunnel line, runs `request` with the key, and always gives the ticket back. */
-  private withTicket<T>(actionId: string, request: (key: string | null) => Promise<T>): Promise<T> {
+  private withTicket<T>(actionId: string, deadline: number | undefined, request: (key: string | null) => Promise<T>): Promise<T> {
     const run = async () => {
-      const outcome = await this.netFunnel.enter(actionId);
+      // Wait at most 30 s, and stop early enough to answer before the request's deadline.
+      const maxWaitMs = Math.min(MAX_QUEUE_WAIT_MS, deadline === undefined ? Infinity : deadline - Date.now() - QUEUE_DEADLINE_MARGIN_MS);
+      if (maxWaitMs <= 0) throw new VacancyError("time_budget", "no time left to wait in the NetFunnel line");
+      const outcome = await this.netFunnel.enter(actionId, maxWaitMs);
       if (outcome.status === "timeout") {
-        throw new VacancyError("queue_timeout", `still ${outcome.nwait} ahead after ${outcome.waitedMs} ms`);
+        // A wait cut short by the deadline is this request running out of time, not a full 30 s wait.
+        const reason = maxWaitMs < MAX_QUEUE_WAIT_MS ? "time_budget" : "queue_timeout";
+        throw new VacancyError(reason, `still ${outcome.nwait} ahead after ${outcome.waitedMs} ms`);
       }
       if (outcome.status === "blocked") throw new VacancyError("queue_blocked", `NetFunnel code ${outcome.code}`);
       if (outcome.status === "error") {

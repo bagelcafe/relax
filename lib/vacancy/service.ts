@@ -18,6 +18,14 @@ import {
 export const MAX_FORESTS_PER_QUERY = 10;
 const CONCURRENCY = 3;
 
+/**
+ * Time one search may spend on foresttrip. The API routes allow 60 s (maxDuration);
+ * stopping earlier leaves room to send the forests checked so far as JSON.
+ */
+export const DEFAULT_SEARCH_BUDGET_MS = 45_000;
+/** A forest is not started with less time than this left. */
+const MIN_TIME_PER_FOREST_MS = 3_000;
+
 /** foresttrip's room detail accepts at most this many nights per lookup (mxmmStngDayCnt). */
 const MAX_NIGHTS_PER_PRICE_LOOKUP = 3;
 
@@ -26,6 +34,8 @@ export type VacancyDeps = {
   cache: VacancyCache;
   priceCache?: MemoryPriceCache;
   now?: () => Date;
+  /** Overrides DEFAULT_SEARCH_BUDGET_MS. */
+  budgetMs?: number;
 };
 
 /** National forests first, then public, then private. */
@@ -45,6 +55,7 @@ export function selectForests(query: VacancyQuery): Forest[] {
 }
 
 export async function searchVacancy(query: VacancyQuery, deps: VacancyDeps): Promise<VacancyResult> {
+  const deadline = Date.now() + (deps.budgetMs ?? DEFAULT_SEARCH_BUDGET_MS);
   const now = deps.now?.() ?? new Date();
   const today = todayInSeoul(now);
   // Only this month is checked: a range that runs past month end is cut at month end.
@@ -70,21 +81,34 @@ export async function searchVacancy(query: VacancyQuery, deps: VacancyDeps): Pro
 
   const source = deps.source;
   await runWithConcurrency(selected, CONCURRENCY, async (forest) => {
+    if (deadline - Date.now() < MIN_TIME_PER_FOREST_MS) {
+      failures.push({ forestId: forest.id, forestName: forest.name, reason: "time_budget" });
+      return;
+    }
     try {
-      const monthData: Array<{ value: MonthAvailability; fetchedAt: string }> = [];
-      for (const month of months) {
-        const key = cacheKey(forest.id, categoryCode, month);
-        const cached = await deps.cache.get(key);
-        if (cached) {
-          monthData.push(cached);
-          continue;
-        }
-        const entry = { value: await source.fetchMonth(forest.id, categoryCode, month), fetchedAt: new Date().toISOString() };
-        await deps.cache.set(key, entry);
-        monthData.push(entry);
+      const vacancy = await beforeDeadline(
+        (async () => {
+          const monthData: Array<{ value: MonthAvailability; fetchedAt: string }> = [];
+          for (const month of months) {
+            const key = cacheKey(forest.id, categoryCode, month);
+            const cached = await deps.cache.get(key);
+            if (cached) {
+              monthData.push(cached);
+              continue;
+            }
+            const value = await source.fetchMonth(forest.id, categoryCode, month, { deadline });
+            const entry = { value, fetchedAt: new Date().toISOString() };
+            await deps.cache.set(key, entry);
+            monthData.push(entry);
+          }
+          return buildForestVacancy(forest, category, range, monthData, query.people);
+        })(),
+        deadline,
+      );
+      if (source.fetchPrices && deps.priceCache) {
+        // Prices are optional: whatever is known by the deadline is kept.
+        await beforeDeadline(attachPrices(vacancy, source, deps.priceCache), deadline).catch(() => undefined);
       }
-      const vacancy = buildForestVacancy(forest, category, range, monthData, query.people);
-      if (source.fetchPrices && deps.priceCache) await attachPrices(vacancy, source, deps.priceCache);
       results.push(vacancy);
     } catch (error) {
       const reason = error instanceof VacancyError ? error.reason : "upstream_error";
@@ -206,6 +230,16 @@ function countAvailable(days: Record<string, DayStatus>) {
 function toNumber(value: string | null | undefined): number | null {
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Settles with `work`, or rejects with `time_budget` at `deadline`, whichever comes first. */
+function beforeDeadline<T>(work: Promise<T>, deadline: number): Promise<T> {
+  work.catch(() => undefined); // a late failure after the deadline must not go unhandled
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new VacancyError("time_budget")), Math.max(0, deadline - Date.now()));
+  });
+  return Promise.race([work, expired]).finally(() => clearTimeout(timer));
 }
 
 async function runWithConcurrency<T>(items: T[], limit: number, worker: (item: T) => Promise<void>) {
