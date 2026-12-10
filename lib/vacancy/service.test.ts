@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { MemoryVacancyCache } from "./cache";
-import { VacancyError, type AvailabilitySource, type MonthAvailability } from "./foresttrip-client";
-import { MAX_FORESTS_PER_QUERY, searchVacancy } from "./service";
+import { getForest } from "@/lib/forests/catalog";
+
+import { MemoryPriceCache, MemoryVacancyCache } from "./cache";
+import { VacancyError, type AvailabilitySource, type MonthAvailability, type NightPrice } from "./foresttrip-client";
+import { attachPrices, MAX_FORESTS_PER_QUERY, searchVacancy, selectForests } from "./service";
+import type { ForestVacancy, RoomAvailability } from "./types";
 import type { ForesttripAvailRow } from "./status";
 
 const NOW = () => new Date("2026-12-10T03:00:00Z"); // Thursday in Seoul
@@ -128,5 +131,96 @@ describe("searchVacancy", () => {
     );
     expect(unconfigured.failures[0].reason).toBe("not_configured");
     expect(source.calls).toEqual([]);
+  });
+});
+
+describe("national forests first", () => {
+  it("puts every national forest of a region inside the per-query cap", () => {
+    const gyeonggi = selectForests({ range: { start: "2026-12-11", end: "2026-12-12" }, sido: "1" });
+    const firstTen = gyeonggi.slice(0, MAX_FORESTS_PER_QUERY);
+    const national = gyeonggi.filter((f) => f.type === "national");
+
+    expect(national.length).toBeGreaterThan(0);
+    expect(firstTen.slice(0, national.length).every((f) => f.type === "national")).toBe(true);
+    expect(gyeonggi.findIndex((f) => f.type === "private")).toBeGreaterThan(gyeonggi.findLastIndex((f) => f.type === "public"));
+  });
+
+  it("lists national results before public ones even when the public forest has more open nights", async () => {
+    const publicId = selectForests({ range: { start: "2026-12-11", end: "2026-12-12" }, sido: "1" }).find((f) => f.type === "public")!.id;
+    const open = (insttId: string, days: string[]): MonthAvailability => ({
+      rooms: [],
+      rows: days.map((d) => row("A", d, { insttId })),
+    });
+    const result = await searchVacancy(
+      { range: { start: "2026-12-11", end: "2026-12-12" }, forestIds: [publicId, "0101"] },
+      {
+        source: new FakeSource({ [publicId]: open(publicId, ["20261211", "20261212"]), "0101": open("0101", ["20261211"]) }),
+        cache: new MemoryVacancyCache(),
+        now: NOW,
+      },
+    );
+    expect(result.forests.map((f) => getForest(f.forestId)?.type)).toEqual(["national", "public"]);
+  });
+});
+
+describe("attachPrices", () => {
+  const room = (goodsId: string, kind = "숲속의집", capacity = 5): RoomAvailability => ({
+    goodsId,
+    name: goodsId,
+    kind,
+    capacity,
+    area: "31㎡",
+    petFriendly: false,
+    days: { "2026-12-11": "available", "2026-12-12": "waitlist" },
+  });
+  const vacancy = (rooms: RoomAvailability[]): ForestVacancy => ({
+    forestId: "0101",
+    forestName: "유명산자연휴양림",
+    forestType: "national",
+    city: "가평군",
+    sido: "1",
+    category: "lodging",
+    rooms,
+    availableDates: ["2026-12-11"],
+    fetchedAt: "2026-12-10T03:00:00Z",
+  });
+
+  class PriceSource implements AvailabilitySource {
+    calls: string[] = [];
+    async fetchMonth(): Promise<MonthAvailability> {
+      return { rooms: [], rows: [] };
+    }
+    async fetchPrices(_forestId: string, goodsId: string, start: string, nights: number): Promise<NightPrice[]> {
+      this.calls.push(`${goodsId}:${start}:${nights}`);
+      const price = goodsId === "B" ? 98000 : 106000;
+      return Array.from({ length: nights }, (_, i) => ({ date: `2026-12-${11 + i}`, price }));
+    }
+  }
+
+  it("asks once per room group for the whole stay and shares the answer within the group", async () => {
+    const source = new PriceSource();
+    const v = vacancy([room("A"), room("A2"), room("B", "휴양관", 4)]);
+    await attachPrices(v, source, new MemoryPriceCache());
+
+    expect(source.calls).toEqual(["A:2026-12-11:2", "B:2026-12-11:2"]);
+    expect(v.rooms.map((r) => r.prices?.["2026-12-11"])).toEqual([106000, 106000, 98000]);
+  });
+
+  it("uses cached prices instead of asking again", async () => {
+    const source = new PriceSource();
+    const cache = new MemoryPriceCache();
+    await attachPrices(vacancy([room("A")]), source, cache);
+    await attachPrices(vacancy([room("A")]), source, cache);
+    expect(source.calls).toHaveLength(1);
+  });
+
+  it("keeps the result without prices when the lookup fails", async () => {
+    const failing = new PriceSource();
+    failing.fetchPrices = async () => {
+      throw new Error("down");
+    };
+    const v = vacancy([room("A")]);
+    await attachPrices(v, failing, new MemoryPriceCache());
+    expect(v.rooms[0].prices).toBeUndefined();
   });
 });

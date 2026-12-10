@@ -17,6 +17,30 @@ export function isFresh(entry: CachedMonth, now = Date.now()) {
   return now - Date.parse(entry.fetchedAt) < VACANCY_CACHE_TTL_MS;
 }
 
+/** Room prices change rarely, so they are kept for a day. */
+export const PRICE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+
+/** Per-instance cache of nightly prices keyed by `${forestId}:${goodsId}:${date}`. */
+export class MemoryPriceCache {
+  private store = new Map<string, { price: number; at: number }>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  get(key: string): number | null {
+    const entry = this.store.get(key);
+    if (!entry) return null;
+    if (this.now() - entry.at >= PRICE_CACHE_TTL_MS) {
+      this.store.delete(key);
+      return null;
+    }
+    return entry.price;
+  }
+
+  set(key: string, price: number) {
+    this.store.set(key, { price, at: this.now() });
+  }
+}
+
 /** Per-instance cache. Supabase-backed cache shares results across serverless instances. */
 export class MemoryVacancyCache implements VacancyCache {
   private store = new Map<string, CachedMonth>();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { ForesttripClient, VacancyError } from "./foresttrip-client";
+import { extractNightPrices, ForesttripClient, VacancyError } from "./foresttrip-client";
 import type { NetFunnelClient, NetFunnelOutcome } from "./netfunnel";
 
 const CSRF_PAGE = `<html><input type="hidden" name="_csrf" value="tok"/><a>로그아웃</a></html>`;
@@ -65,5 +65,23 @@ describe("ForesttripClient room list through NetFunnel", () => {
     expect(error).toBeInstanceOf(VacancyError);
     expect((error as VacancyError).reason).toBe("queue_timeout");
     expect(site.bodies["/rep/or/sssn/selectRsrvtGoodsListForMonthRsrvt.do"]).toBeUndefined();
+  });
+});
+
+describe("extractNightPrices", () => {
+  it("reads the nightly price list of the room detail", () => {
+    expect(
+      extractNightPrices({
+        listGoodsUnprc: [
+          { rsrvtDate: "20261211", goodsUnprc: 106000, dtTpnm: "주말" },
+          { rsrvtDate: "20261213", goodsUnprc: "58000" },
+          { rsrvtDate: "bad", goodsUnprc: 1 },
+        ],
+      }),
+    ).toEqual([
+      { date: "2026-12-11", price: 106000 },
+      { date: "2026-12-13", price: 58000 },
+    ]);
+    expect(extractNightPrices({ listGoodsUnprc: null })).toEqual([]);
   });
 });

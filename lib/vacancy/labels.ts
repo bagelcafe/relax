@@ -9,3 +9,18 @@ export const FAILURE_LABEL: Record<VacancyFailureReason, string> = {
   upstream_error: "숲나들e 응답을 받지 못했습니다.",
   out_of_window: "이번 달만 조회할 수 있습니다.",
 };
+
+const won = new Intl.NumberFormat("ko-KR");
+
+/** Nightly price over the given dates: "1박 58,000원" or "1박 58,000–106,000원". Null when no price is known. */
+export function formatNightPrice(prices: Record<string, number> | undefined, dates: string[]): string | null {
+  const values = dates.map((d) => prices?.[d]).filter((p): p is number => typeof p === "number");
+  if (values.length === 0) return null;
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  return min === max ? `1박 ${won.format(min)}원` : `1박 ${won.format(min)}–${won.format(max)}원`;
+}
+
+export function formatWon(price: number): string {
+  return `${won.format(price)}원`;
+}
