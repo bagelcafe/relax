@@ -1,3 +1,6 @@
+import { lastDayOfMonth, toCompact } from "@/lib/dates";
+
+import { NetFunnelClient } from "./netfunnel";
 import type { ForesttripAvailRow } from "./status";
 import type { VacancyFailureReason } from "./types";
 
@@ -9,6 +12,8 @@ const MAX_LOGINS_PER_WINDOW = 3;
 /** foresttrip's own page requests availability five rooms at a time. */
 const ROOMS_PER_REQUEST = 5;
 const USER_AGENT = "Mozilla/5.0 (compatible; relax-forest-vacancy/0.1)";
+/** NetFunnel action the month view page uses before its room-list request. */
+const ROOM_LIST_ACTION = "action8";
 
 export class VacancyError extends Error {
   constructor(
@@ -46,28 +51,38 @@ type FetchLike = typeof fetch;
  * Server-side client for foresttrip.go.kr's month view (월별현황조회).
  *
  * Logs in with the service account from FORESTTRIP_ID / FORESTTRIP_PASSWORD and
- * replays the same JSON requests the month view page makes. It does NOT work
- * around foresttrip's NetFunnel waiting room: when the room-list request is
- * rejected for a missing waiting-room key it fails with `netfunnel_required`
- * and callers fall back to linking users to foresttrip.
+ * replays the same JSON requests the month view page makes. The room-list
+ * request goes through foresttrip's NetFunnel waiting room exactly like the
+ * page: take a ticket for "action8", wait for our turn, send the key, release
+ * the ticket. Tickets are taken one at a time per instance.
  */
 export class ForesttripClient implements AvailabilitySource {
   private session: Session | null = null;
   private loginAttempts: number[] = [];
   private loginInFlight: Promise<Session> | null = null;
+  /** Serializes waiting-room tickets: one in hand at a time. */
+  private ticketQueue: Promise<unknown> = Promise.resolve();
 
   constructor(
     private readonly credentials: { id: string; password: string },
     private readonly fetchImpl: FetchLike = fetch,
+    private readonly netFunnel: NetFunnelClient = new NetFunnelClient(fetchImpl),
   ) {}
 
   async fetchMonth(forestId: string, categoryCode: "01" | "02", yyyymm: string): Promise<MonthAvailability> {
     const session = await this.getSession();
     const base = { insttId: forestId, upperGoodsClsscCd: categoryCode, srchDate: yyyymm, inqurSctin: "01" };
+    const lastDay = toCompact(lastDayOfMonth(yyyymm));
 
-    const goodsResponse = await this.postJson(session, "/rep/or/sssn/selectRsrvtGoodsListForMonthRsrvt.do", base);
+    const goodsResponse = await this.withTicket(ROOM_LIST_ACTION, (netfunnelKey) =>
+      this.postJson(session, "/rep/or/sssn/selectRsrvtGoodsListForMonthRsrvt.do", {
+        ...base,
+        lastDay,
+        ...(netfunnelKey ? { netfunnelKey } : {}),
+      }),
+    );
     if (isRecord(goodsResponse) && goodsResponse.netfunnelRslt === "N") {
-      throw new VacancyError("netfunnel_required", "foresttrip rejected the room list without a NetFunnel key");
+      throw new VacancyError("netfunnel_required", "foresttrip rejected the room list despite a NetFunnel key");
     }
     const rooms = extractRooms(goodsResponse);
     if (rooms.length === 0) return { rooms, rows: [] };
@@ -77,12 +92,35 @@ export class ForesttripClient implements AvailabilitySource {
       const goodsIdList = rooms.slice(i, i + ROOMS_PER_REQUEST).map((room) => room.goodsId);
       const chunk = await this.postJson(session, "/rep/or/selectRsrvtAvailInfoListForMonthRsrvt.do", {
         ...base,
+        lastDay,
         goodsIdList,
       });
       if (!Array.isArray(chunk)) throw new VacancyError("upstream_error", "unexpected availability payload");
       rows.push(...(chunk as ForesttripAvailRow[]));
     }
     return { rooms, rows };
+  }
+
+  /** Waits in the NetFunnel line, runs `request` with the key, and always gives the ticket back. */
+  private withTicket<T>(actionId: string, request: (key: string | null) => Promise<T>): Promise<T> {
+    const run = async () => {
+      const outcome = await this.netFunnel.enter(actionId);
+      if (outcome.status === "timeout") {
+        throw new VacancyError("queue_timeout", `still ${outcome.nwait} ahead after ${outcome.waitedMs} ms`);
+      }
+      if (outcome.status === "blocked") throw new VacancyError("queue_blocked", `NetFunnel code ${outcome.code}`);
+      if (outcome.status === "error") {
+        throw new VacancyError("upstream_error", `NetFunnel code ${outcome.code} ${outcome.message ?? ""}`.trim());
+      }
+      try {
+        return await request(outcome.key);
+      } finally {
+        await this.netFunnel.release(outcome.key);
+      }
+    };
+    const result = this.ticketQueue.then(run, run);
+    this.ticketQueue = result.catch(() => undefined);
+    return result;
   }
 
   private async getSession(): Promise<Session> {
