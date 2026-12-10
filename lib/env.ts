@@ -9,8 +9,9 @@ const read = (name: string) => {
 };
 
 export function foresttripCredentials() {
-  const id = read("FORESTTRIP_ID");
-  const password = read("FORESTTRIP_PASSWORD");
+  // FOREST_ID / FOREST_PASSWORD are accepted as shorter spellings of the same account.
+  const id = read("FORESTTRIP_ID") ?? read("FOREST_ID");
+  const password = read("FORESTTRIP_PASSWORD") ?? read("FOREST_PASSWORD");
   return id && password ? { id, password } : null;
 }
 
