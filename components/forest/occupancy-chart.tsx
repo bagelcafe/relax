@@ -100,7 +100,8 @@ export function OccupancyChart({ stats }: { stats: OkStats }) {
         <Button variant="ghost" size="sm" onClick={() => setShowTable((v) => !v)} aria-expanded={showTable}>
           {showTable ? "표 닫기" : "표로 보기"}
         </Button>
-        <table className={cn("mt-2 w-full text-left tabular-nums", !showTable && "sr-only")}>
+        {/* w-full only while visible: combined with sr-only it widens the hidden table and adds a horizontal scrollbar. */}
+        <table className={cn("text-left tabular-nums", showTable ? "mt-2 w-full" : "sr-only")}>
           <caption className="sr-only">월별 예약률</caption>
           <thead className="text-muted-foreground">
             <tr>
