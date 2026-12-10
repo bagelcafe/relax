@@ -9,12 +9,15 @@ import type { VacancyQuery } from "./types";
 
 let deps: VacancyDeps | null = null;
 
-/** Server-wide singletons: one logged-in foresttrip session and one cache per instance. */
+/**
+ * Server-wide singletons: one logged-in foresttrip session and one cache per instance.
+ * A missing account is not memoized, so adding it to .env takes effect without a restart.
+ */
 function getDeps(): VacancyDeps {
-  if (deps) return deps;
+  if (deps?.source) return deps;
   const credentials = foresttripCredentials();
   const supabase = getSupabase();
-  const cache: VacancyCache = supabase ? new SupabaseVacancyCache(supabase) : new MemoryVacancyCache();
+  const cache: VacancyCache = deps?.cache ?? (supabase ? new SupabaseVacancyCache(supabase) : new MemoryVacancyCache());
   deps = { source: credentials ? new ForesttripClient(credentials) : null, cache };
   return deps;
 }

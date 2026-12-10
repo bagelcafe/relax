@@ -122,7 +122,12 @@ export class ForesttripClient implements AvailabilitySource {
 
     const monthPage = await this.request(cookies, MONTH_PAGE);
     if (monthPage.status === 401) throw new VacancyError("login_failed", "month view still requires login");
-    const csrf = findCsrf(await monthPage.text());
+    const monthHtml = await monthPage.text();
+    // A failed login lands on a page that still carries the login form instead of a logout link.
+    if (/name=["']loginPwd["']/.test(monthHtml) && !/로그아웃/.test(monthHtml)) {
+      throw new VacancyError("login_failed", "login form still shown after login");
+    }
+    const csrf = findCsrf(monthHtml);
     if (!csrf) throw new VacancyError("login_failed", "session token not found after login");
 
     return { cookies, csrf, expiresAt: Date.now() + SESSION_TTL_MS };
