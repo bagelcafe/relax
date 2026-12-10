@@ -1,7 +1,7 @@
-import { clampRange, eachDate, fromCompact, monthsInRange, thisMonthWindow, todayInSeoul } from "@/lib/dates";
-import { forests as allForests, getForest, type Forest } from "@/lib/forests/catalog";
+import { addDays, clampRange, eachDate, fromCompact, monthsInRange, thisMonthWindow, todayInSeoul } from "@/lib/dates";
+import { forests as allForests, getForest, type Forest, type ForestType } from "@/lib/forests/catalog";
 
-import { cacheKey, type VacancyCache } from "./cache";
+import { cacheKey, type MemoryPriceCache, type VacancyCache } from "./cache";
 import { VacancyError, type AvailabilitySource, type MonthAvailability } from "./foresttrip-client";
 import { classifyDay } from "./status";
 import {
@@ -18,18 +18,30 @@ import {
 export const MAX_FORESTS_PER_QUERY = 10;
 const CONCURRENCY = 3;
 
+/** foresttrip's room detail accepts at most this many nights per lookup (mxmmStngDayCnt). */
+const MAX_NIGHTS_PER_PRICE_LOOKUP = 3;
+
 export type VacancyDeps = {
   source: AvailabilitySource | null;
   cache: VacancyCache;
+  priceCache?: MemoryPriceCache;
   now?: () => Date;
 };
 
+/** National forests first, then public, then private. */
+const TYPE_RANK: Record<ForestType, number> = { national: 0, public: 1, private: 2 };
+
+/**
+ * Forests to check. For a whole region, national forests come first so they are
+ * always inside the MAX_FORESTS_PER_QUERY cap. Array.sort is stable, so the
+ * catalog order is kept within each type.
+ */
 export function selectForests(query: VacancyQuery): Forest[] {
   if (query.forestIds?.length) {
     return query.forestIds.map(getForest).filter((f): f is Forest => Boolean(f));
   }
-  if (query.sido) return allForests.filter((forest) => forest.sido === query.sido);
-  return [...allForests];
+  const pool = query.sido ? allForests.filter((forest) => forest.sido === query.sido) : [...allForests];
+  return pool.sort((a, b) => TYPE_RANK[a.type] - TYPE_RANK[b.type]);
 }
 
 export async function searchVacancy(query: VacancyQuery, deps: VacancyDeps): Promise<VacancyResult> {
@@ -71,16 +83,24 @@ export async function searchVacancy(query: VacancyQuery, deps: VacancyDeps): Pro
         await deps.cache.set(key, entry);
         monthData.push(entry);
       }
-      results.push(buildForestVacancy(forest, category, range, monthData, query.people));
+      const vacancy = buildForestVacancy(forest, category, range, monthData, query.people);
+      if (source.fetchPrices && deps.priceCache) await attachPrices(vacancy, source, deps.priceCache);
+      results.push(vacancy);
     } catch (error) {
       const reason = error instanceof VacancyError ? error.reason : "upstream_error";
       failures.push({ forestId: forest.id, forestName: forest.name, reason });
     }
   });
 
+  // National first; within a type, forests with more open nights first.
   results.sort(
-    (a, b) => b.availableDates.length - a.availableDates.length || a.forestName.localeCompare(b.forestName, "ko"),
+    (a, b) =>
+      TYPE_RANK[a.forestType] - TYPE_RANK[b.forestType] ||
+      b.availableDates.length - a.availableDates.length ||
+      a.forestName.localeCompare(b.forestName, "ko"),
   );
+  const rankOf = (id: string) => TYPE_RANK[getForest(id)?.type ?? "private"];
+  failures.sort((a, b) => rankOf(a.forestId) - rankOf(b.forestId));
   return { query: { ...query, range }, forests: results, failures, truncated, checkedAt: now.toISOString() };
 }
 
@@ -132,6 +152,51 @@ export function buildForestVacancy(
     availableDates,
     fetchedAt,
   };
+}
+
+/**
+ * Adds nightly prices to the rooms shown. Rooms of the same kind, capacity and
+ * area share a price at foresttrip, so one room per group is asked, in chunks of
+ * at most three nights, and answers are cached for a day. A failed lookup only
+ * leaves prices out; it never fails the vacancy result.
+ */
+export async function attachPrices(vacancy: ForestVacancy, source: AvailabilitySource, cache: MemoryPriceCache) {
+  if (!source.fetchPrices || vacancy.rooms.length === 0) return;
+  const dates = Object.keys(vacancy.rooms[0].days).sort();
+  const groups = new Map<string, RoomAvailability[]>();
+  for (const room of vacancy.rooms) {
+    const key = `${room.kind}|${room.capacity ?? ""}|${room.area ?? ""}`;
+    groups.set(key, [...(groups.get(key) ?? []), room]);
+  }
+
+  for (const rooms of groups.values()) {
+    const representative = rooms[0];
+    const cacheKeyFor = (date: string) => `${vacancy.forestId}:${representative.goodsId}:${date}`;
+    const prices: Record<string, number> = {};
+    for (const date of dates) {
+      const hit = cache.get(cacheKeyFor(date));
+      if (hit !== null) prices[date] = hit;
+    }
+    const missing = dates.filter((date) => prices[date] === undefined);
+    let i = 0;
+    while (i < missing.length) {
+      const start = missing[i];
+      // Only consecutive nights can share one lookup.
+      let nights = 1;
+      while (nights < MAX_NIGHTS_PER_PRICE_LOOKUP && missing[i + nights] === addDays(start, nights)) nights += 1;
+      i += nights;
+      try {
+        for (const { date, price } of await source.fetchPrices(vacancy.forestId, representative.goodsId, start, nights)) {
+          prices[date] = price;
+          cache.set(cacheKeyFor(date), price);
+        }
+      } catch {
+        // Prices are extra information; keep the vacancy result.
+      }
+    }
+    if (Object.keys(prices).length === 0) continue;
+    for (const room of rooms) room.prices = prices;
+  }
 }
 
 function countAvailable(days: Record<string, DayStatus>) {

@@ -38,9 +38,13 @@ export type MonthAvailability = {
   rows: ForesttripAvailRow[];
 };
 
+export type NightPrice = { date: string; price: number };
+
 /** Anything that can return one forest-month of availability. Lets tests and the service swap sources. */
 export interface AvailabilitySource {
   fetchMonth(forestId: string, categoryCode: "01" | "02", yyyymm: string): Promise<MonthAvailability>;
+  /** Nightly prices for one room from `start` (YYYY-MM-DD) for `nights` nights. Optional for sources without prices. */
+  fetchPrices?(forestId: string, goodsId: string, start: string, nights: number): Promise<NightPrice[]>;
 }
 
 type Session = { cookies: Map<string, string>; csrf: string; expiresAt: number };
@@ -99,6 +103,18 @@ export class ForesttripClient implements AvailabilitySource {
       rows.push(...(chunk as ForesttripAvailRow[]));
     }
     return { rooms, rows };
+  }
+
+  /** The room detail the month view opens when a date cell is clicked: nightly prices with season and weekday type. */
+  async fetchPrices(forestId: string, goodsId: string, start: string, nights: number): Promise<NightPrice[]> {
+    const session = await this.getSession();
+    const data = await this.postJson(session, "/rep/or/innerFcfsRsrvtPssblGoodsDtl.do", {
+      srchInsttId: forestId,
+      srchGoodsId: goodsId,
+      srchRsrvtBgDt: toCompact(start),
+      srchSthngCnt: String(nights),
+    });
+    return extractNightPrices(data);
   }
 
   /** Waits in the NetFunnel line, runs `request` with the key, and always gives the ticket back. */
@@ -243,6 +259,18 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isRoom(value: unknown): value is ForesttripRoom {
   return isRecord(value) && typeof value.goodsId === "string";
+}
+
+/** `listGoodsUnprc: [{ rsrvtDate: "20261213", goodsUnprc: 58000, ... }]` -> `[{ date: "2026-12-13", price: 58000 }]` */
+export function extractNightPrices(payload: unknown): NightPrice[] {
+  const list = isRecord(payload) && Array.isArray(payload.listGoodsUnprc) ? payload.listGoodsUnprc : [];
+  return list.flatMap((item) => {
+    if (!isRecord(item) || typeof item.rsrvtDate !== "string") return [];
+    const price = Number(item.goodsUnprc);
+    if (!Number.isFinite(price) || price <= 0 || !/^\d{8}$/.test(item.rsrvtDate)) return [];
+    const d = item.rsrvtDate;
+    return [{ date: `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`, price }];
+  });
 }
 
 /** The room list comes back either as a bare array or wrapped in an object. */

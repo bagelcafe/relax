@@ -1,7 +1,7 @@
 import { foresttripCredentials } from "@/lib/env";
 import { getSupabase } from "@/lib/supabase/server";
 
-import { MemoryVacancyCache, type VacancyCache } from "./cache";
+import { MemoryPriceCache, MemoryVacancyCache, type VacancyCache } from "./cache";
 import { ForesttripClient } from "./foresttrip-client";
 import { searchVacancy, type VacancyDeps } from "./service";
 import { SupabaseVacancyCache } from "./supabase-cache";
@@ -18,7 +18,8 @@ function getDeps(): VacancyDeps {
   const credentials = foresttripCredentials();
   const supabase = getSupabase();
   const cache: VacancyCache = deps?.cache ?? (supabase ? new SupabaseVacancyCache(supabase) : new MemoryVacancyCache());
-  deps = { source: credentials ? new ForesttripClient(credentials) : null, cache };
+  const priceCache = deps?.priceCache ?? new MemoryPriceCache();
+  deps = { source: credentials ? new ForesttripClient(credentials) : null, cache, priceCache };
   return deps;
 }
 

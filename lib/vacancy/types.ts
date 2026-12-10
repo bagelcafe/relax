@@ -32,6 +32,8 @@ export type RoomAvailability = {
   area: string | null;
   petFriendly: boolean;
   days: Record<string, DayStatus>;
+  /** Price per night in won by stay date, when foresttrip returned one. */
+  prices?: Record<string, number>;
 };
 
 export type ForestVacancy = {

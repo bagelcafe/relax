@@ -10,7 +10,7 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/
 import { eachDate, formatKoreanDate, formatRange } from "@/lib/dates";
 import { FOREST_TYPE_LABEL, SIDO, foresttripMonthUrl } from "@/lib/forests/catalog";
 import { DAY_STATUS_LABEL } from "@/lib/vacancy/status";
-import { FAILURE_LABEL } from "@/lib/vacancy/labels";
+import { FAILURE_LABEL, formatNightPrice, formatWon } from "@/lib/vacancy/labels";
 import type { DayStatus, ForestVacancy, VacancyFailureReason, VacancyResult } from "@/lib/vacancy/types";
 import { cn } from "@/lib/utils";
 
@@ -103,24 +103,31 @@ function ForestVacancyCard({ forest, dates, compact }: { forest: ForestVacancy; 
               </tr>
             </thead>
             <tbody>
-              {rooms.map((room) => (
-                <tr key={room.goodsId} className="border-t">
-                  <th scope="row" className="py-1.5 pr-3 font-normal">
-                    <span className="font-medium">{room.name}</span>
-                    <span className="text-muted-foreground">
-                      {" "}
-                      {room.kind}
-                      {room.capacity ? ` · ${room.capacity}인` : ""}
-                      {room.petFriendly ? " · 반려견" : ""}
-                    </span>
-                  </th>
-                  {dates.map((d) => (
-                    <td key={d} className="px-1 py-1.5 text-center">
-                      <StatusMark status={room.days[d] ?? "unknown"} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {rooms.map((room) => {
+                const price = formatNightPrice(room.prices, dates);
+                return (
+                  <tr key={room.goodsId} className="border-t">
+                    <th scope="row" className="py-1.5 pr-3 font-normal">
+                      <span className="font-medium">{room.name}</span>
+                      <span className="text-muted-foreground">
+                        {" "}
+                        {room.kind}
+                        {room.capacity ? ` · 최대 ${room.capacity}인` : ""}
+                        {room.petFriendly ? " · 반려견" : ""}
+                      </span>
+                      {price && <span className="block tabular-nums">{price}</span>}
+                    </th>
+                    {dates.map((d) => {
+                      const night = room.prices?.[d];
+                      return (
+                        <td key={d} className="px-1 py-1.5 text-center" title={night ? formatWon(night) : undefined}>
+                          <StatusMark status={room.days[d] ?? "unknown"} />
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
