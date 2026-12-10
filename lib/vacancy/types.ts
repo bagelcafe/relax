@@ -48,6 +48,8 @@ export type ForestVacancy = {
   /** Nights in the requested range with at least one available room. */
   availableDates: string[];
   fetchedAt: string;
+  /** Thumbnail from the foresttrip facility search, when known. */
+  photo?: string | null;
   /** Answered from a stored result older than a few minutes; a refresh runs after the response. */
   stale?: boolean;
 };
