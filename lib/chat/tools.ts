@@ -7,6 +7,9 @@ import { getForestStats } from "@/lib/occupancy/repository";
 import { findVacancy } from "@/lib/vacancy";
 import { MAX_RANGE_DAYS } from "@/lib/vacancy/schema";
 
+/** foresttrip time per chat search; the rest of the route's 60 s goes to the model. */
+const CHAT_SEARCH_BUDGET_MS = 30_000;
+
 export const chatTools = {
   findForest: tool({
     description:
@@ -43,7 +46,8 @@ export const chatTools = {
       if (!forestIds?.length && !sido) {
         return { error: "지역이나 휴양림을 알 수 없습니다. 사용자에게 지역을 물어보세요." };
       }
-      return findVacancy({ range: { start, end }, sido, forestIds, category, people });
+      // The chat route also needs time for the model's answer within its 60 s limit.
+      return findVacancy({ range: { start, end }, sido, forestIds, category, people }, { budgetMs: CHAT_SEARCH_BUDGET_MS });
     },
   }),
 

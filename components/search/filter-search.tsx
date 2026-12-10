@@ -24,6 +24,7 @@ import {
   type DateRange,
 } from "@/lib/dates";
 import { FOREST_TYPE_LABEL, SIDO, SIDO_CODES, forestsInSido, type SidoCode } from "@/lib/forests/catalog";
+import { readJson } from "@/lib/http";
 import { MAX_RANGE_DAYS } from "@/lib/vacancy/schema";
 import type { FacilityCategory, VacancyResult } from "@/lib/vacancy/types";
 
@@ -85,9 +86,7 @@ export function FilterSearch() {
           ...(people ? { people: Number(people) } : {}),
         }),
       });
-      const body = await response.json();
-      if (!response.ok) throw new Error(body.error ?? "조회에 실패했습니다.");
-      setState({ status: "done", result: body });
+      setState({ status: "done", result: await readJson<VacancyResult>(response) });
     } catch (error) {
       setState({ status: "error", message: error instanceof Error ? error.message : "조회에 실패했습니다." });
     }

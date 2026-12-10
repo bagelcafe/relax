@@ -56,6 +56,7 @@ export type VacancyFailureReason =
   | "netfunnel_required" // foresttrip rejected the room list even with a waiting-room key
   | "queue_timeout" // our turn in the NetFunnel waiting room did not come in time
   | "queue_blocked" // NetFunnel refused us a ticket
+  | "time_budget" // foresttrip was too slow to answer within this request's time limit
   | "upstream_error"
   | "out_of_window"; // the service checks only today through the end of this month
 

@@ -23,8 +23,9 @@ function getDeps(): VacancyDeps {
   return deps;
 }
 
-export function findVacancy(query: VacancyQuery) {
-  return searchVacancy(query, getDeps());
+/** `budgetMs`: time the search may spend on foresttrip (default DEFAULT_SEARCH_BUDGET_MS). */
+export function findVacancy(query: VacancyQuery, options: { budgetMs?: number } = {}) {
+  return searchVacancy(query, { ...getDeps(), ...options });
 }
 
 export type * from "./types";

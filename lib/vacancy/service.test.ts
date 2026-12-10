@@ -224,3 +224,32 @@ describe("attachPrices", () => {
     expect(v.rooms[0].prices).toBeUndefined();
   });
 });
+
+describe("search time budget", () => {
+  class SlowSource implements AvailabilitySource {
+    constructor(private readonly delays: Record<string, number>) {}
+    async fetchMonth(forestId: string): Promise<MonthAvailability> {
+      await new Promise((resolve) => setTimeout(resolve, this.delays[forestId] ?? 0));
+      return { rooms: [], rows: [row("A", "20261211", { insttId: forestId })] };
+    }
+  }
+
+  it("returns the forests checked in time and reports the rest as time_budget", async () => {
+    const result = await searchVacancy(
+      { range: { start: "2026-12-11", end: "2026-12-11" }, forestIds: ["0111", "0102"] },
+      { source: new SlowSource({ "0111": 0, "0102": 10_000 }), cache: new MemoryVacancyCache(), now: NOW, budgetMs: 4_000 },
+    );
+    expect(result.forests.map((f) => f.forestId)).toEqual(["0111"]);
+    expect(result.failures).toEqual([{ forestId: "0102", forestName: "용대자연휴양림", reason: "time_budget" }]);
+  }, 10_000);
+
+  it("does not start a forest when too little time is left", async () => {
+    const source = new FakeSource({});
+    const result = await searchVacancy(
+      { range: { start: "2026-12-11", end: "2026-12-11" }, forestIds: ["0111"] },
+      { source, cache: new MemoryVacancyCache(), now: NOW, budgetMs: 1_000 },
+    );
+    expect(source.calls).toEqual([]);
+    expect(result.failures[0].reason).toBe("time_budget");
+  });
+});
