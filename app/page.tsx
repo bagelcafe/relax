@@ -19,7 +19,7 @@ export default function Home() {
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
         <header className="flex flex-col gap-2">
           <p className="text-muted-foreground">전국 자연휴양림 185곳 · 숲나들e 실시간 빈방</p>
-          <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance break-keep">숲나들e 자연휴양림 이번달 현황</h1>
+          <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance break-keep">숲나들e 자연휴양림 이번달 빈방 찾기</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">
             이번 달 떠날 수 있는 휴양림을 채팅으로 묻거나 날짜와 지역을 직접 골라 찾으세요. 휴양림을 고르면 지난 1년의 월별 예약률도 볼 수 있습니다.
           </p>
