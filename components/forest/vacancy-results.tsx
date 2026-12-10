@@ -76,7 +76,7 @@ function ForestVacancyCard({ forest, dates, compact }: { forest: ForestVacancy; 
         </CardDescription>
         <CardAction>
           <Button variant="outline" size="sm" onClick={() => openForest(forest.forestId)}>
-            예약률 보기
+            휴양림 정보
             <RiArrowRightSLine data-icon="inline-end" />
           </Button>
         </CardAction>

@@ -182,7 +182,7 @@ export function FilterSearch() {
             {forestId !== ALL_FORESTS && (
               <Button type="button" variant="link" size="sm" className="w-fit px-0" onClick={() => openForest(forestId)}>
                 <RiBarChart2Line data-icon="inline-start" />
-                이 휴양림의 월별 예약률 보기
+                이 휴양림 정보와 예약률 보기
               </Button>
             )}
           </Field>
