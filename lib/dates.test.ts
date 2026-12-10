@@ -2,15 +2,31 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
+  clampRange,
   eachDate,
   formatKoreanDate,
   isValidDate,
   lastDayOfMonth,
   monthsInRange,
   thisWeek,
+  thisMonthWindow,
   thisWeekend,
   todayInSeoul,
 } from "./dates";
+
+describe("this-month window", () => {
+  it("runs from today to the last day of the month, including December", () => {
+    expect(thisMonthWindow("2026-12-10")).toEqual({ start: "2026-12-10", end: "2026-12-31" });
+    expect(thisMonthWindow("2027-02-27")).toEqual({ start: "2027-02-27", end: "2027-02-28" });
+  });
+
+  it("clamps a range to the window, or returns null without overlap", () => {
+    const window = { start: "2026-12-10", end: "2026-12-31" };
+    expect(clampRange({ start: "2026-12-28", end: "2027-01-03" }, window)).toEqual({ start: "2026-12-28", end: "2026-12-31" });
+    expect(clampRange({ start: "2026-12-01", end: "2026-12-12" }, window)).toEqual({ start: "2026-12-10", end: "2026-12-12" });
+    expect(clampRange({ start: "2027-01-04", end: "2027-01-10" }, window)).toBeNull();
+  });
+});
 
 describe("todayInSeoul", () => {
   it("uses the Korean calendar date, not UTC", () => {

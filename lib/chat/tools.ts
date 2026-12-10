@@ -1,7 +1,7 @@
 import { tool, type InferUITools, type UIMessage } from "ai";
 import { z } from "zod";
 
-import { addDays, isValidDate, rangeLength, todayInSeoul } from "@/lib/dates";
+import { addDays, isValidDate, rangeLength, thisMonthWindow, todayInSeoul } from "@/lib/dates";
 import { FOREST_TYPE_LABEL, SIDO, resolveSido, searchForests, getForest } from "@/lib/forests/catalog";
 import { getForestStats } from "@/lib/occupancy/repository";
 import { findVacancy } from "@/lib/vacancy";
@@ -23,7 +23,7 @@ export const chatTools = {
 
   searchVacancy: tool({
     description:
-      "Check real-time availability on foresttrip.go.kr for stay dates. Call only when the user asks for vacancies. Provide either region or forestIds. Dates are stay nights (check-in dates).",
+      "Check real-time availability on foresttrip.go.kr for stay dates in this month only (later dates are cut at month end). Call only when the user asks for vacancies. Provide either region or forestIds. Dates are stay nights (check-in dates).",
     inputSchema: z.object({
       startDate: z.string().describe("First stay night, YYYY-MM-DD"),
       endDate: z.string().describe("Last stay night, YYYY-MM-DD"),
@@ -63,13 +63,14 @@ export type ChatMessage = UIMessage<never, never, ChatTools>;
 
 export function chatInstructions(now = new Date()) {
   const today = todayInSeoul(now);
-  return `You are "숲빈방", a concise Korean assistant that finds vacancies at Korean recreation forests (자연휴양림).
+  const window = thisMonthWindow(today);
+  return `You are the assistant of "숲나들e 자연휴양림 이번달 현황", a concise Korean service that checks this month's vacancies at Korean recreation forests (자연휴양림).
 
 Today is ${today} (Asia/Seoul). Always answer in Korean.
 
 Date rules:
 - Dates are stay nights (check-in dates). "이번 주" = today through this Sunday. "이번 주말" = this Friday and Saturday nights. "다음 주" = next Monday through next Sunday.
-- foresttrip only shows this month and the next two months. If asked beyond that, say so.
+- This service checks only this month: ${window.start} through ${window.end}. Clip any requested range to that window and say the result covers only up to ${window.end}. If the whole request is outside it (e.g. next month), do not call searchVacancy; say only this month can be checked and suggest the official site https://www.foresttrip.go.kr/main.do?hmpgId=FRIP.
 - Before calling searchVacancy, resolve relative dates yourself, and state the resolved dates in your answer.
 
 Behaviour:

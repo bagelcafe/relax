@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { MemoryVacancyCache } from "./cache";
 import { VacancyError, type AvailabilitySource, type MonthAvailability } from "./foresttrip-client";
-import { bookableMonths, MAX_FORESTS_PER_QUERY, searchVacancy } from "./service";
+import { MAX_FORESTS_PER_QUERY, searchVacancy } from "./service";
 import type { ForesttripAvailRow } from "./status";
 
 const NOW = () => new Date("2026-12-10T03:00:00Z"); // Thursday in Seoul
@@ -102,13 +102,25 @@ describe("searchVacancy", () => {
     expect(result.truncated).toBe(31 - MAX_FORESTS_PER_QUERY);
   });
 
-  it("does not query foresttrip outside its three-month window or without credentials", async () => {
+  it("checks only this month: cuts a range at month end and refuses next month", async () => {
     const source = new FakeSource({});
-    const outside = await searchVacancy(
-      { range: { start: "2027-03-01", end: "2027-03-02" }, forestIds: ["0111"] },
+    const crossing = await searchVacancy(
+      { range: { start: "2026-12-28", end: "2027-01-03" }, forestIds: ["0111"] },
       { source, cache: new MemoryVacancyCache(), now: NOW },
     );
-    expect(outside.failures[0].reason).toBe("out_of_window");
+    expect(crossing.query.range).toEqual({ start: "2026-12-28", end: "2026-12-31" });
+    expect(source.calls).toEqual(["0111:01:202612"]);
+
+    const nextMonth = await searchVacancy(
+      { range: { start: "2027-01-05", end: "2027-01-06" }, forestIds: ["0111"] },
+      { source, cache: new MemoryVacancyCache(), now: NOW },
+    );
+    expect(nextMonth.failures[0].reason).toBe("out_of_window");
+    expect(source.calls).toHaveLength(1);
+  });
+
+  it("does not query foresttrip without credentials", async () => {
+    const source = new FakeSource({});
 
     const unconfigured = await searchVacancy(
       { range: { start: "2026-12-10", end: "2026-12-11" }, forestIds: ["0111"] },
@@ -116,11 +128,5 @@ describe("searchVacancy", () => {
     );
     expect(unconfigured.failures[0].reason).toBe("not_configured");
     expect(source.calls).toEqual([]);
-  });
-});
-
-describe("bookableMonths", () => {
-  it("covers this month and the next two, across a year boundary", () => {
-    expect(bookableMonths("2026-12-10")).toEqual(["202612", "202701", "202702"]);
   });
 });

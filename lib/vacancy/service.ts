@@ -1,4 +1,4 @@
-import { eachDate, fromCompact, monthsInRange, todayInSeoul } from "@/lib/dates";
+import { clampRange, eachDate, fromCompact, monthsInRange, thisMonthWindow, todayInSeoul } from "@/lib/dates";
 import { forests as allForests, getForest, type Forest } from "@/lib/forests/catalog";
 
 import { cacheKey, type VacancyCache } from "./cache";
@@ -24,16 +24,6 @@ export type VacancyDeps = {
   now?: () => Date;
 };
 
-/** foresttrip's month view only offers the current month and the next two. */
-export function bookableMonths(today: string): string[] {
-  const year = Number(today.slice(0, 4));
-  const month = Number(today.slice(5, 7)) - 1;
-  return [0, 1, 2].map((offset) => {
-    const d = new Date(Date.UTC(year, month + offset, 1));
-    return `${d.getUTCFullYear()}${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-  });
-}
-
 export function selectForests(query: VacancyQuery): Forest[] {
   if (query.forestIds?.length) {
     return query.forestIds.map(getForest).filter((f): f is Forest => Boolean(f));
@@ -45,7 +35,9 @@ export function selectForests(query: VacancyQuery): Forest[] {
 export async function searchVacancy(query: VacancyQuery, deps: VacancyDeps): Promise<VacancyResult> {
   const now = deps.now?.() ?? new Date();
   const today = todayInSeoul(now);
-  const range = { start: query.range.start < today ? today : query.range.start, end: query.range.end };
+  // Only this month is checked: a range that runs past month end is cut at month end.
+  const clamped = query.range.end < query.range.start ? null : clampRange(query.range, thisMonthWindow(today));
+  const range = clamped ?? query.range;
   const category = query.category ?? "lodging";
   const categoryCode = FACILITY_CATEGORY_CODE[category];
 
@@ -54,13 +46,11 @@ export async function searchVacancy(query: VacancyQuery, deps: VacancyDeps): Pro
   const truncated = candidates.length - selected.length;
 
   const months = monthsInRange(range);
-  const allowedMonths = new Set(bookableMonths(today));
-  const outOfWindow = months.some((m) => !allowedMonths.has(m));
 
   const results: ForestVacancy[] = [];
   const failures: ForestVacancyFailure[] = [];
 
-  if (range.end < range.start || outOfWindow || !deps.source) {
+  if (!clamped || !deps.source) {
     const reason = !deps.source ? "not_configured" : "out_of_window";
     for (const forest of selected) failures.push({ forestId: forest.id, forestName: forest.name, reason });
     return { query: { ...query, range }, forests: [], failures, truncated, checkedAt: now.toISOString() };
