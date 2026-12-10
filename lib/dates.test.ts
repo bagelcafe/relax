@@ -11,6 +11,7 @@ import {
   thisWeek,
   thisMonthWindow,
   thisWeekend,
+  nextWeekend,
   todayInSeoul,
 } from "./dates";
 
@@ -75,5 +76,14 @@ describe("range helpers", () => {
 
   it("formats dates in Korean", () => {
     expect(formatKoreanDate("2026-12-12")).toBe("12월 12일 (토)");
+  });
+});
+
+describe("nextWeekend", () => {
+  it("is next week's Friday and Saturday nights", () => {
+    expect(nextWeekend("2026-12-10")).toEqual({ start: "2026-12-18", end: "2026-12-19" }); // Thursday
+    expect(nextWeekend("2026-12-12")).toEqual({ start: "2026-12-18", end: "2026-12-19" }); // Saturday
+    expect(nextWeekend("2026-12-13")).toEqual({ start: "2026-12-18", end: "2026-12-19" }); // Sunday
+    expect(nextWeekend("2026-12-14")).toEqual({ start: "2026-12-25", end: "2026-12-26" }); // Monday
   });
 });

@@ -89,7 +89,7 @@ export function chatInstructions(now = new Date()) {
 Today is ${today} (Asia/Seoul). Always answer in Korean.
 
 Date rules:
-- Dates are stay nights (check-in dates). "이번 주" = today through this Sunday. "이번 주말" = this Friday and Saturday nights. "다음 주" = next Monday through next Sunday.
+- Dates are stay nights (check-in dates). "이번 주" = today through this Sunday. "이번 주말" = this Friday and Saturday nights. "다음 주" = next Monday through next Sunday. "다음 주말" = next week's Friday and Saturday nights.
 - This service checks only this month: ${window.start} through ${window.end}. Clip any requested range to that window and say the result covers only up to ${window.end}. If the whole request is outside it (e.g. next month), do not call searchVacancy; say only this month can be checked and suggest the official site https://www.foresttrip.go.kr/main.do?hmpgId=FRIP.
 - Before calling searchVacancy, resolve relative dates yourself, and state the resolved dates in your answer.
 - Headcount: if the user gives no headcount, omit "people"; the search then uses ${DEFAULT_PEOPLE} people. Say in your answer that you looked for rooms for ${DEFAULT_PEOPLE} or more and that they can tell you a different number or "인원 상관없이".

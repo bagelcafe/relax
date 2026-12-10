@@ -20,6 +20,7 @@ import {
   thisMonthWindow,
   thisWeek,
   thisWeekend,
+  nextWeekend,
   todayInSeoul,
   type DateRange,
 } from "@/lib/dates";
@@ -60,6 +61,7 @@ export function FilterSearch() {
     { label: "이번 주", range: clampRange(thisWeek(today), monthWindow) },
     { label: "이번 주말", range: clampRange(thisWeekend(today), monthWindow) },
     { label: "다음 주", range: clampRange(nextWeek(today), monthWindow) },
+    { label: "다음 주말", range: clampRange(nextWeekend(today), monthWindow) },
   ];
   const rangeError =
     range.end < range.start
