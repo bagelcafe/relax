@@ -7,6 +7,9 @@ export const MAX_RANGE_DAYS = 31;
 
 const date = z.string().refine(isValidDate, "YYYY-MM-DD 형식의 날짜여야 합니다.");
 
+/** Headcount used when the user does not give one: hides rooms too small for a family of four. */
+export const DEFAULT_PEOPLE = 4;
+
 export const vacancyRequestSchema = z
   .object({
     start: date,
