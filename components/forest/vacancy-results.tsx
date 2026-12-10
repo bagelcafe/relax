@@ -1,22 +1,31 @@
 "use client";
 
-import { RiAlertLine, RiArrowRightSLine, RiExternalLinkLine, RiTentLine } from "@remixicon/react";
+import {
+  RiAlertLine,
+  RiArrowDownSLine,
+  RiArrowRightSLine,
+  RiArrowUpSLine,
+  RiExternalLinkLine,
+  RiTentLine,
+} from "@remixicon/react";
+import Image from "next/image";
+import { useId, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { eachDate, formatKoreanDate, formatRange } from "@/lib/dates";
 import { FOREST_TYPE_LABEL, SIDO, foresttripMonthUrl } from "@/lib/forests/catalog";
 import { DAY_STATUS_LABEL } from "@/lib/vacancy/status";
+import { RESULT_SORT_LABEL, groupRooms, priceRange, sortForests, type ResultSort, type RoomGroup } from "@/lib/vacancy/group";
 import { FAILURE_LABEL, formatNightPrice, formatWon } from "@/lib/vacancy/labels";
-import type { DayStatus, ForestVacancy, VacancyFailureReason, VacancyResult } from "@/lib/vacancy/types";
+import type { ForestVacancy, VacancyFailureReason, VacancyResult } from "@/lib/vacancy/types";
 import { cn } from "@/lib/utils";
 
 import { useForestDetail } from "./forest-detail";
-
-const MAX_ROOMS_SHOWN = 6;
 
 function minutesAgo(iso: string) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
@@ -27,6 +36,8 @@ export function VacancyResults({ result, compact = false }: { result: VacancyRes
   const dates = eachDate(result.query.range);
   const withRooms = result.forests.filter((f) => f.availableDates.length > 0);
   const checkedNoRooms = result.forests.length - withRooms.length;
+  const [sort, setSort] = useState<ResultSort>("national");
+  const sorted = sortForests(withRooms, sort, dates);
 
   return (
     <div className="flex flex-col gap-3">
@@ -43,7 +54,23 @@ export function VacancyResults({ result, compact = false }: { result: VacancyRes
         </p>
       )}
 
-      {withRooms.map((forest) => (
+      {withRooms.length > 1 && (
+        <ToggleGroup
+          variant="outline"
+          size="sm"
+          value={[sort]}
+          onValueChange={(value) => value[0] && setSort(value[0] as ResultSort)}
+          aria-label="결과 정렬"
+        >
+          {(Object.keys(RESULT_SORT_LABEL) as ResultSort[]).map((key) => (
+            <ToggleGroupItem key={key} value={key}>
+              {RESULT_SORT_LABEL[key]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      )}
+
+      {sorted.map((forest) => (
         <ForestVacancyCard key={forest.forestId} forest={forest} dates={dates} compact={compact} />
       ))}
 
@@ -72,16 +99,38 @@ export function VacancyResults({ result, compact = false }: { result: VacancyRes
 
 function ForestVacancyCard({ forest, dates, compact }: { forest: ForestVacancy; dates: string[]; compact: boolean }) {
   const { openForest } = useForestDetail();
-  const rooms = forest.rooms.slice(0, MAX_ROOMS_SHOWN);
+  const [open, setOpen] = useState(false);
+  const tableId = useId();
+  const groups = groupRooms(forest.rooms, dates);
+  const price = priceRange(forest.rooms, dates);
+  const photoSize = compact ? 48 : 72;
 
   return (
     <Card size={compact ? "sm" : "default"}>
       <CardHeader>
-        <CardTitle className="font-heading text-base">{forest.forestName}</CardTitle>
-        <CardDescription className="flex flex-wrap items-center gap-1.5">
-          <Badge variant={forest.forestType === "national" ? "default" : "secondary"}>{FOREST_TYPE_LABEL[forest.forestType]}</Badge>
-          {SIDO[forest.sido]} · {forest.city} · {minutesAgo(forest.fetchedAt)} 기준
-        </CardDescription>
+        <div className="flex min-w-0 items-start gap-3">
+          {forest.photo && (
+            <Image
+              src={forest.photo}
+              alt=""
+              width={photoSize}
+              height={photoSize}
+              className="shrink-0 object-cover"
+              style={{ width: photoSize, height: photoSize }}
+            />
+          )}
+          <div className="flex min-w-0 flex-col gap-1">
+            <CardTitle className="font-heading text-base">{forest.forestName}</CardTitle>
+            <CardDescription className="flex flex-wrap items-center gap-1.5">
+              <Badge variant={forest.forestType === "national" ? "default" : "secondary"}>{FOREST_TYPE_LABEL[forest.forestType]}</Badge>
+              {SIDO[forest.sido]} · {forest.city} · {minutesAgo(forest.fetchedAt)} 기준
+            </CardDescription>
+            <p className="tabular-nums">
+              {price && <span className="font-medium">1박 {formatWon(price.min)}부터 · </span>}
+              빈방 {groups.length}종 {forest.rooms.length}실
+            </p>
+          </div>
+        </div>
         <CardAction>
           <Button variant="outline" size="sm" onClick={() => openForest(forest.forestId)}>
             휴양림 정보
@@ -90,75 +139,92 @@ function ForestVacancyCard({ forest, dates, compact }: { forest: ForestVacancy; 
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="flex flex-wrap gap-1.5" aria-label="빈방 있는 날짜">
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="빈방 있는 날짜">
           {forest.availableDates.map((d) => (
             <Badge key={d} variant="outline">
               {formatKoreanDate(d)}
             </Badge>
           ))}
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-max text-left">
-            <caption className="sr-only">{forest.forestName} 객실별 예약 상태</caption>
-            <thead>
-              <tr className="text-muted-foreground">
-                <th className="py-1 pr-3 font-normal">객실</th>
-                {dates.map((d) => (
-                  <th key={d} className="px-1 py-1 text-center font-normal tabular-nums">
-                    {formatKoreanDate(d).replace(/^\d+월 /, "")}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.map((room) => {
-                const price = formatNightPrice(room.prices, dates);
-                return (
-                  <tr key={room.goodsId} className="border-t">
-                    <th scope="row" className="py-1.5 pr-3 font-normal">
-                      <span className="font-medium">{room.name}</span>
-                      <span className="text-muted-foreground">
-                        {" "}
-                        {room.kind}
-                        {room.capacity ? ` · 최대 ${room.capacity}인` : ""}
-                        {room.petFriendly ? " · 반려견" : ""}
-                      </span>
-                      {price && <span className="block tabular-nums">{price}</span>}
+        <Button
+          variant="ghost"
+          size="sm"
+          className="w-fit"
+          aria-expanded={open}
+          aria-controls={tableId}
+          onClick={() => setOpen((v) => !v)}
+        >
+          {open ? "객실 접기" : `객실 보기 (${groups.length}종)`}
+          {open ? <RiArrowUpSLine data-icon="inline-end" /> : <RiArrowDownSLine data-icon="inline-end" />}
+        </Button>
+        {open && (
+          <div id={tableId} className="overflow-x-auto">
+            <table className="w-full min-w-max text-left">
+              <caption className="sr-only">{forest.forestName} 객실 유형별 빈방 수</caption>
+              <thead>
+                <tr className="text-muted-foreground">
+                  <th className="py-1 pr-3 font-normal">객실 유형</th>
+                  {dates.map((d) => (
+                    <th key={d} className="px-1 py-1 text-center font-normal tabular-nums">
+                      {formatKoreanDate(d).replace(/^\d+월 /, "")}
                     </th>
-                    {dates.map((d) => {
-                      const night = room.prices?.[d];
-                      return (
-                        <td key={d} className="px-1 py-1.5 text-center" title={night ? formatWon(night) : undefined}>
-                          <StatusMark status={room.days[d] ?? "unknown"} />
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        {forest.rooms.length > MAX_ROOMS_SHOWN && (
-          <p className="text-muted-foreground">외 {forest.rooms.length - MAX_ROOMS_SHOWN}개 객실에도 빈방이 있습니다.</p>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {groups.map((group) => (
+                  <RoomGroupRow key={group.key} group={group} dates={dates} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </CardContent>
     </Card>
   );
 }
 
-/** Status is shown as a word, never as color alone. */
-function StatusMark({ status }: { status: DayStatus }) {
+function RoomGroupRow({ group, dates }: { group: RoomGroup; dates: string[] }) {
+  const names = group.rooms.map((r) => r.name);
+  const shownNames = names.slice(0, 3).join(", ") + (names.length > 3 ? ` 외 ${names.length - 3}` : "");
+  const price = formatNightPrice(group.price);
+
+  return (
+    <tr className="border-t align-top">
+      <th scope="row" className="max-w-64 py-1.5 pr-3 font-normal whitespace-normal">
+        <span className="font-medium">
+          {group.kind}
+          {group.capacity ? ` · 최대 ${group.capacity}인` : ""}
+        </span>
+        <span className="text-muted-foreground">
+          {" "}
+          {group.area ? `· ${group.area} ` : ""}· {group.rooms.length}실{group.petFriendly ? " · 반려견" : ""}
+        </span>
+        {price && <span className="block tabular-nums">{price}</span>}
+        <span className="block text-muted-foreground">{shownNames}</span>
+      </th>
+      {dates.map((d) => (
+        <td key={d} className="px-1 py-1.5 text-center">
+          <NightMark night={group.nights[d]} />
+        </td>
+      ))}
+    </tr>
+  );
+}
+
+/** Status is shown as a word or a room count, never as color alone. */
+function NightMark({ night }: { night: RoomGroup["nights"][string] }) {
+  const { open, status } = night;
   return (
     <span
       className={cn(
-        "inline-block min-w-12 px-1.5 py-0.5 text-[11px]",
+        "inline-block min-w-12 px-1.5 py-0.5 text-[11px] tabular-nums",
         status === "available" && "bg-primary text-primary-foreground",
         status === "waitlist" && "border border-primary/50 text-foreground",
         status !== "available" && status !== "waitlist" && "text-muted-foreground",
       )}
     >
-      {DAY_STATUS_LABEL[status]}
+      {open > 0 ? `${open}실` : DAY_STATUS_LABEL[status]}
     </span>
   );
 }

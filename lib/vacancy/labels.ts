@@ -13,13 +13,10 @@ export const FAILURE_LABEL: Record<VacancyFailureReason, string> = {
 
 const won = new Intl.NumberFormat("ko-KR");
 
-/** Nightly price over the given dates: "1박 58,000원" or "1박 58,000–106,000원". Null when no price is known. */
-export function formatNightPrice(prices: Record<string, number> | undefined, dates: string[]): string | null {
-  const values = dates.map((d) => prices?.[d]).filter((p): p is number => typeof p === "number");
-  if (values.length === 0) return null;
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  return min === max ? `1박 ${won.format(min)}원` : `1박 ${won.format(min)}–${won.format(max)}원`;
+/** "1박 58,000원" or "1박 58,000–106,000원"; null when no price is known. */
+export function formatNightPrice(range: { min: number; max: number } | null): string | null {
+  if (!range) return null;
+  return range.min === range.max ? `1박 ${won.format(range.min)}원` : `1박 ${won.format(range.min)}–${won.format(range.max)}원`;
 }
 
 export function formatWon(price: number): string {

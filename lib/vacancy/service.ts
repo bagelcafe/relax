@@ -1,5 +1,6 @@
 import { addDays, clampRange, eachDate, fromCompact, monthsInRange, thisMonthWindow, todayInSeoul } from "@/lib/dates";
 import { forests as allForests, getForest, type Forest, type ForestType } from "@/lib/forests/catalog";
+import { getForestInfo } from "@/lib/forests/info";
 
 import { cacheKey, isFresh, type CachedMonth, type PriceBook, type VacancyCache } from "./cache";
 import { VacancyError, type AvailabilitySource } from "./foresttrip-client";
@@ -192,6 +193,7 @@ export function buildForestVacancy(
     rooms: openRooms.sort((a, b) => countAvailable(b.days) - countAvailable(a.days) || a.name.localeCompare(b.name, "ko")),
     availableDates,
     fetchedAt,
+    photo: getForestInfo(forest.id)?.photo ?? null,
   };
 }
 
