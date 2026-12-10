@@ -1,67 +1,45 @@
-import Image from "next/image";
-import { ArrowUpRightIcon, TriangleIcon } from "lucide-react";
+import { RiChat3Line, RiEqualizerLine } from "@remixicon/react";
 
-import { buttonVariants } from "@/components/ui/button";
+import { ChatPanel } from "@/components/chat/chat-panel";
+import { ForestDetailProvider } from "@/components/forest/forest-detail";
+import { FilterSearch } from "@/components/search/filter-search";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default function Home() {
   return (
-    <main className="flex flex-1 flex-col items-center justify-center px-6 py-24">
-      <div className="flex w-full max-w-xl flex-col gap-10">
-        <Image
-          className="h-5 w-[100px] dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col gap-4">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance">
-            To get started, edit the{" "}
-            <code className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[0.9em]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="text-lg text-muted-foreground">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-foreground underline underline-offset-4"
-            >
-              Learning
-            </a>{" "}
-            center.
+    <ForestDetailProvider>
+      <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 sm:px-6 sm:py-10">
+        <header className="flex flex-col gap-2">
+          <p className="text-muted-foreground">전국 자연휴양림 185곳 · 숲나들e 실시간 빈방</p>
+          <h1 className="font-heading text-3xl font-semibold tracking-tight text-balance">숲빈방</h1>
+          <p className="max-w-2xl text-sm text-muted-foreground">
+            이번 주 떠날 수 있는 휴양림을 채팅으로 묻거나 날짜와 지역을 직접 골라 찾으세요. 휴양림을 고르면 지난 1년의 월별 예약률도 볼 수 있습니다.
           </p>
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <a
-            className={buttonVariants({ size: "lg" })}
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <TriangleIcon data-icon="inline-start" />
-            Deploy Now
-          </a>
-          <a
-            className={buttonVariants({ size: "lg", variant: "outline" })}
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-            <ArrowUpRightIcon data-icon="inline-end" />
-          </a>
-        </div>
+        </header>
+
+        <Tabs defaultValue="chat" className="flex flex-col gap-6">
+          <TabsList>
+            <TabsTrigger value="chat">
+              <RiChat3Line />
+              채팅으로 찾기
+            </TabsTrigger>
+            <TabsTrigger value="filter">
+              <RiEqualizerLine />
+              직접 찾기
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="chat">
+            <ChatPanel />
+          </TabsContent>
+          <TabsContent value="filter">
+            <FilterSearch />
+          </TabsContent>
+        </Tabs>
+
+        <footer className="mt-auto border-t pt-4 text-muted-foreground">
+          빈방 정보는 숲나들e(foresttrip.go.kr) 기준이며 예약은 숲나들e에서 진행합니다. 예약률은 산림청 국립자연휴양림 예약정보(공공데이터포털)로 계산한 추정치입니다.
+        </footer>
       </div>
-    </main>
+    </ForestDetailProvider>
   );
 }
