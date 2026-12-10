@@ -37,6 +37,12 @@ export function VacancyResults({ result, compact = false }: { result: VacancyRes
         {checkedNoRooms > 0 && ` · ${checkedNoRooms}곳은 마감`}
       </p>
 
+      {result.forests.some((f) => f.stale) && (
+        <p className="text-muted-foreground">
+          저장해 둔 결과를 먼저 보여 줍니다. 최신 정보는 뒤에서 확인하고 있으며, 잠시 후 다시 찾으면 반영됩니다.
+        </p>
+      )}
+
       {withRooms.map((forest) => (
         <ForestVacancyCard key={forest.forestId} forest={forest} dates={dates} compact={compact} />
       ))}
