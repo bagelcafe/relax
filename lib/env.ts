@@ -24,3 +24,31 @@ export function supabaseServerConfig() {
   const key = read("SUPABASE_SECRET_KEY") ?? read("SUPABASE_SERVICE_ROLE_KEY") ?? read("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
   return url && key ? { url, key } : null;
 }
+
+const KAKAO_JS_KEY_NAMES = [
+  "NEXT_PUBLIC_KAKAO_JS_KEY",
+  "NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY",
+  "NEXT_PUBLIC_KAKAO_MAP_KEY",
+  "KAKAO_JS_KEY",
+  "KAKAO_JAVASCRIPT_KEY",
+  "KAKAO_MAP_KEY",
+];
+
+/**
+ * Kakao JavaScript key for the Maps SDK. It is sent to the browser by design and
+ * only works on the domains registered for it in Kakao Developers. Besides the
+ * names above, any other KAKAO_* variable that is not a REST, admin or native key
+ * is accepted, so an existing .env entry works without renaming.
+ */
+export function kakaoJavascriptKey(env: Record<string, string | undefined> = process.env) {
+  for (const name of KAKAO_JS_KEY_NAMES) {
+    const value = env[name]?.trim();
+    if (value) return value;
+  }
+  const fallback = Object.keys(env)
+    .filter((name) => /KAKAO/i.test(name) && !/REST|ADMIN|NATIVE|SECRET|CLIENT/i.test(name))
+    .sort()
+    .map((name) => env[name]?.trim())
+    .find(Boolean);
+  return fallback ?? null;
+}

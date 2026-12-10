@@ -9,6 +9,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { FOREST_TYPE_LABEL, SIDO, foresttripMonthUrl, getForest } from "@/lib/forests/catalog";
 import type { ForestStats } from "@/lib/occupancy/repository";
 
+import { ForestInfoSection } from "./forest-info";
 import { OccupancyChart, OccupancyUnavailable, OccupancySkeleton } from "./occupancy-chart";
 
 type ForestDetailContext = { openForest: (forestId: string) => void };
@@ -78,6 +79,8 @@ function ForestDetailBody({ forestId }: { forestId: string }) {
           <RiExternalLinkLine data-icon="inline-end" />
         </a>
       </SheetHeader>
+
+      <ForestInfoSection forestId={forestId} />
 
       <section className="flex flex-col gap-4 p-6" aria-labelledby="occupancy-title">
         <div className="flex flex-col gap-1">
