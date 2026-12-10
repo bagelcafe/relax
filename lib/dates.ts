@@ -53,6 +53,12 @@ export function thisWeekend(today: string): DateRange {
   return { start: friday < today ? today : friday, end: addDays(friday, 1) };
 }
 
+/** "다음 주말" = Friday and Saturday nights of next week (the week after this Sunday). */
+export function nextWeekend(today: string): DateRange {
+  const sunday = thisWeek(today).end;
+  return { start: addDays(sunday, 5), end: addDays(sunday, 6) };
+}
+
 export function eachDate({ start, end }: DateRange): string[] {
   const out: string[] = [];
   for (let d = start; d <= end; d = addDays(d, 1)) out.push(d);
