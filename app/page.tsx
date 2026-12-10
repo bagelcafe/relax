@@ -35,12 +35,11 @@ export default function Home() {
                 href={FORESTTRIP_HOME}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`공식 사이트 ${FORESTTRIP_HOME} (새 탭에서 열림)`}
+                aria-label="숲나들e 공식 사이트 (새 탭에서 열림)"
                 className={`${PILL} transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}
               >
                 <RiGlobalLine aria-hidden className="size-5 shrink-0" />
-                <span className="sm:hidden">{new URL(FORESTTRIP_HOME).host}</span>
-                <span className="hidden sm:inline">{FORESTTRIP_HOME}</span>
+                <span>숲나들e 공식 사이트</span>
               </a>
             </li>
           </ul>
