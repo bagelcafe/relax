@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { getForest } from "@/lib/forests/catalog";
 
-import { MemoryPriceCache, MemoryVacancyCache } from "./cache";
+import { MemoryVacancyCache, type PriceBook } from "./cache";
 import { VacancyError, type AvailabilitySource, type MonthAvailability, type NightPrice } from "./foresttrip-client";
 import { attachPrices, MAX_FORESTS_PER_QUERY, searchVacancy, selectForests } from "./service";
 import type { ForestVacancy, RoomAvailability } from "./types";
@@ -200,17 +200,19 @@ describe("attachPrices", () => {
   it("asks once per room group for the whole stay and shares the answer within the group", async () => {
     const source = new PriceSource();
     const v = vacancy([room("A"), room("A2"), room("B", "휴양관", 4)]);
-    await attachPrices(v, source, new MemoryPriceCache());
+    const book: PriceBook = {};
+    await attachPrices(v, source, book);
 
     expect(source.calls).toEqual(["A:2026-12-11:2", "B:2026-12-11:2"]);
     expect(v.rooms.map((r) => r.prices?.["2026-12-11"])).toEqual([106000, 106000, 98000]);
+    expect(book.A2).toEqual({ "2026-12-11": 106000, "2026-12-12": 106000 });
   });
 
-  it("uses cached prices instead of asking again", async () => {
+  it("does not ask again for nights already in the price book", async () => {
     const source = new PriceSource();
-    const cache = new MemoryPriceCache();
-    await attachPrices(vacancy([room("A")]), source, cache);
-    await attachPrices(vacancy([room("A")]), source, cache);
+    const book: PriceBook = {};
+    await attachPrices(vacancy([room("A")]), source, book);
+    await attachPrices(vacancy([room("A")]), source, book);
     expect(source.calls).toHaveLength(1);
   });
 
@@ -220,7 +222,7 @@ describe("attachPrices", () => {
       throw new Error("down");
     };
     const v = vacancy([room("A")]);
-    await attachPrices(v, failing, new MemoryPriceCache());
+    await attachPrices(v, failing, {});
     expect(v.rooms[0].prices).toBeUndefined();
   });
 });
@@ -251,5 +253,100 @@ describe("search time budget", () => {
     );
     expect(source.calls).toEqual([]);
     expect(result.failures[0].reason).toBe("time_budget");
+  });
+});
+
+describe("answering from the cache", () => {
+  const RANGE = { start: "2026-12-11", end: "2026-12-12" };
+  const month = (insttId: string): MonthAvailability => ({
+    rooms: [],
+    rows: [row("A", "20261211", { insttId }), row("A", "20261212", { insttId })],
+  });
+
+  class PricedSource extends FakeSource {
+    priceCalls = 0;
+    async fetchPrices(_forestId: string, _goodsId: string, start: string, nights: number): Promise<NightPrice[]> {
+      this.priceCalls += 1;
+      return Array.from({ length: nights }, (_, i) => ({ date: start.replace(/\d+$/, (d) => String(Number(d) + i)), price: 58000 }));
+    }
+  }
+
+  it("answers a stale region at once and refreshes it after the response", async () => {
+    const cache = new MemoryVacancyCache();
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    await cache.set("0111:01:202612", { value: month("0111"), fetchedAt: oneHourAgo, prices: { A: { "2026-12-11": 58000, "2026-12-12": 106000 } } });
+    const source = new PricedSource({ "0111": month("0111") });
+    const scheduled: Array<() => Promise<void>> = [];
+
+    const result = await searchVacancy(
+      { range: RANGE, forestIds: ["0111"] },
+      { source, cache, now: NOW, schedule: (task) => scheduled.push(task) },
+    );
+
+    expect(source.calls).toEqual([]); // nothing asked before answering
+    expect(result.forests[0].stale).toBe(true);
+    expect(result.forests[0].rooms[0].prices).toEqual({ "2026-12-11": 58000, "2026-12-12": 106000 });
+    expect(scheduled).toHaveLength(1);
+
+    await scheduled[0]();
+    expect(source.calls).toEqual(["0111:01:202612"]);
+    const refreshed = await cache.get("0111:01:202612");
+    expect(Date.now() - Date.parse(refreshed!.fetchedAt)).toBeLessThan(5_000);
+    expect(refreshed!.prices?.A).toBeDefined(); // prices are kept across the refresh
+  });
+
+  it("keeps fetching forests cut off by the time budget after the response", async () => {
+    const cache = new MemoryVacancyCache();
+    const source = new PricedSource({});
+    const scheduled: Array<() => Promise<void>> = [];
+
+    const result = await searchVacancy(
+      { range: RANGE, forestIds: ["0111"] },
+      { source, cache, now: NOW, budgetMs: 1_000, schedule: (task) => scheduled.push(task) },
+    );
+    expect(result.failures[0].reason).toBe("time_budget");
+
+    await scheduled[0]();
+    const next = await searchVacancy({ range: RANGE, forestIds: ["0111"] }, { source, cache, now: NOW, budgetMs: 1_000 });
+    expect(next.failures).toEqual([]);
+    expect(next.forests[0].forestId).toBe("0111");
+  });
+
+  it("stores prices with the month so a later search needs no price lookups", async () => {
+    const cache = new MemoryVacancyCache();
+    const source = new PricedSource({ "0111": month("0111") });
+    await searchVacancy({ range: RANGE, forestIds: ["0111"] }, { source, cache, now: NOW });
+    const lookups = source.priceCalls;
+
+    const again = await searchVacancy({ range: RANGE, forestIds: ["0111"] }, { source, cache, now: NOW });
+    expect(source.priceCalls).toBe(lookups);
+    expect(again.forests[0].rooms[0].prices?.["2026-12-11"]).toBe(58000);
+    expect(again.forests[0].stale).toBe(false);
+  });
+});
+
+describe("background price fill", () => {
+  it("only looks up prices for fresh months that lack them", async () => {
+    const cache = new MemoryVacancyCache();
+    const month: MonthAvailability = { rooms: [], rows: [row("A", "20261211")] };
+    await cache.set("0111:01:202612", { value: month, fetchedAt: new Date().toISOString() });
+    let priceCalls = 0;
+    const source = new (class extends FakeSource {
+      async fetchPrices(): Promise<NightPrice[]> {
+        priceCalls += 1;
+        return [{ date: "2026-12-11", price: 58000 }];
+      }
+    })({});
+    const scheduled: Array<() => Promise<void>> = [];
+
+    await searchVacancy(
+      { range: { start: "2026-12-11", end: "2026-12-11" }, forestIds: ["0111"] },
+      { source, cache, now: NOW, schedule: (task) => scheduled.push(task) },
+    );
+    await scheduled[0]();
+
+    expect(source.calls).toEqual([]);
+    expect(priceCalls).toBe(1);
+    expect((await cache.get("0111:01:202612"))?.prices).toEqual({ A: { "2026-12-11": 58000 } });
   });
 });

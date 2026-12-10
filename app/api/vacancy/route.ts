@@ -2,7 +2,9 @@ import type { SidoCode } from "@/lib/forests/catalog";
 import { findVacancy } from "@/lib/vacancy";
 import { vacancyRequestSchema } from "@/lib/vacancy/schema";
 
-export const maxDuration = 60;
+// Answers come within ~45 s (the search time budget); the rest of the time lets
+// after() finish refreshing slow forests so the next search is answered from the cache.
+export const maxDuration = 300;
 
 /** Manual filter search. foresttrip is only queried when this endpoint is called. */
 export async function POST(request: Request) {
