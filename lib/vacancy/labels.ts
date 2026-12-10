@@ -3,7 +3,9 @@ import type { VacancyFailureReason } from "./types";
 export const FAILURE_LABEL: Record<VacancyFailureReason, string> = {
   not_configured: "숲나들e 계정(FORESTTRIP_ID, FORESTTRIP_PASSWORD)이 설정되지 않았습니다.",
   login_failed: "숲나들e 로그인에 실패했습니다.",
-  netfunnel_required: "숲나들e가 접속 대기열(NetFunnel)을 거친 요청만 받아서 실시간 정보를 가져오지 못했습니다.",
+  netfunnel_required: "숲나들e가 접속 대기열(NetFunnel)을 거친 요청을 받아 주지 않아 실시간 정보를 가져오지 못했습니다.",
+  queue_timeout: "숲나들e 접속 대기열이 길어 정해진 시간 안에 차례가 오지 않았습니다. 잠시 후 다시 시도해 주세요.",
+  queue_blocked: "숲나들e 접속 대기열에서 접속을 막았습니다. 잠시 후 다시 시도해 주세요.",
   upstream_error: "숲나들e 응답을 받지 못했습니다.",
   out_of_window: "이번 달만 조회할 수 있습니다.",
 };
