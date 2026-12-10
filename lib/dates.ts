@@ -70,6 +70,18 @@ export function lastDayOfMonth(yyyymm: string): string {
   return fromUtc(new Date(Date.UTC(y, m, 0)));
 }
 
+/** The only window the service checks: today through the last day of this month. */
+export function thisMonthWindow(today: string): DateRange {
+  return { start: today, end: lastDayOfMonth(today.slice(0, 7).replace("-", "")) };
+}
+
+/** The part of `range` inside `window`, or null when they do not overlap. */
+export function clampRange(range: DateRange, window: DateRange): DateRange | null {
+  const start = range.start > window.start ? range.start : window.start;
+  const end = range.end < window.end ? range.end : window.end;
+  return start <= end ? { start, end } : null;
+}
+
 export function daysInMonth(yyyymm: string): number {
   return Number(lastDayOfMonth(yyyymm).slice(8, 10));
 }

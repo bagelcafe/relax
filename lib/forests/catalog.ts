@@ -85,6 +85,9 @@ export function forestIdFromInsttId(insttId: string): string {
   return insttId.padStart(4, "0");
 }
 
+/** Official 숲나들e home page. */
+export const FORESTTRIP_HOME = "https://www.foresttrip.go.kr/main.do?hmpgId=FRIP";
+
 export function foresttripMonthUrl(): string {
   return "https://www.foresttrip.go.kr/rep/or/sssn/monthRsrvtStatus.do?hmpgId=FRIP&menuId=001004";
 }

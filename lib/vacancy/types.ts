@@ -53,7 +53,7 @@ export type VacancyFailureReason =
   | "login_failed"
   | "netfunnel_required" // foresttrip requires a waiting-room key for the room list
   | "upstream_error"
-  | "out_of_window"; // foresttrip only shows this month and the next two
+  | "out_of_window"; // the service checks only today through the end of this month
 
 export type ForestVacancyFailure = {
   forestId: string;

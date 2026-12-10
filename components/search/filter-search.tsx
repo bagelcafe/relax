@@ -13,7 +13,16 @@ import { Spinner } from "@/components/ui/spinner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useForestDetail } from "@/components/forest/forest-detail";
 import { VacancyResults } from "@/components/forest/vacancy-results";
-import { addDays, rangeLength, thisWeek, thisWeekend, todayInSeoul, type DateRange } from "@/lib/dates";
+import {
+  addDays,
+  clampRange,
+  rangeLength,
+  thisMonthWindow,
+  thisWeek,
+  thisWeekend,
+  todayInSeoul,
+  type DateRange,
+} from "@/lib/dates";
 import { FOREST_TYPE_LABEL, SIDO, SIDO_CODES, forestsInSido, type SidoCode } from "@/lib/forests/catalog";
 import { MAX_RANGE_DAYS } from "@/lib/vacancy/schema";
 import type { FacilityCategory, VacancyResult } from "@/lib/vacancy/types";
@@ -28,7 +37,9 @@ function nextWeek(today: string): DateRange {
 export function FilterSearch() {
   const { openForest } = useForestDetail();
   const today = todayInSeoul();
-  const [range, setRange] = useState<DateRange>(() => thisWeek(today));
+  const monthWindow = thisMonthWindow(today);
+  const monthEndLabel = `${Number(monthWindow.end.slice(5, 7))}월 ${Number(monthWindow.end.slice(8))}일까지`;
+  const [range, setRange] = useState<DateRange>(() => clampRange(thisWeek(today), monthWindow) ?? monthWindow);
   const [sido, setSido] = useState<SidoCode>("2");
   const [forestId, setForestId] = useState<string>(ALL_FORESTS);
   const [category, setCategory] = useState<FacilityCategory>("lodging");
@@ -43,17 +54,20 @@ export function FilterSearch() {
     { value: ALL_FORESTS, label: `${SIDO[sido]} 전체 (최대 10곳)` },
     ...sidoForests.map((f) => ({ value: f.id, label: `[${FOREST_TYPE_LABEL[f.type]}] ${f.name}` })),
   ];
+  // Presets are cut to this month; one that falls entirely in next month is disabled.
   const presets = [
-    { label: "이번 주", range: thisWeek(today) },
-    { label: "이번 주말", range: thisWeekend(today) },
-    { label: "다음 주", range: nextWeek(today) },
+    { label: "이번 주", range: clampRange(thisWeek(today), monthWindow) },
+    { label: "이번 주말", range: clampRange(thisWeekend(today), monthWindow) },
+    { label: "다음 주", range: clampRange(nextWeek(today), monthWindow) },
   ];
   const rangeError =
     range.end < range.start
       ? "종료일이 시작일보다 빠릅니다."
-      : rangeLength(range) > MAX_RANGE_DAYS
-        ? `한 번에 최대 ${MAX_RANGE_DAYS}일까지 조회할 수 있습니다.`
-        : null;
+      : range.start < monthWindow.start || range.end > monthWindow.end
+        ? `이번 달(${monthEndLabel})만 조회할 수 있습니다.`
+        : rangeLength(range) > MAX_RANGE_DAYS
+          ? `한 번에 최대 ${MAX_RANGE_DAYS}일까지 조회할 수 있습니다.`
+          : null;
 
   async function search(event: React.FormEvent) {
     event.preventDefault();
@@ -87,7 +101,8 @@ export function FilterSearch() {
             <FieldLabel>기간 (숙박일)</FieldLabel>
             <div className="flex flex-wrap gap-1.5">
               {presets.map((p) => {
-                const selected = p.range.start === range.start && p.range.end === range.end;
+                const presetRange = p.range;
+                const selected = presetRange !== null && presetRange.start === range.start && presetRange.end === range.end;
                 return (
                   <Button
                     key={p.label}
@@ -95,7 +110,9 @@ export function FilterSearch() {
                     size="sm"
                     variant={selected ? "default" : "outline"}
                     aria-pressed={selected}
-                    onClick={() => setRange(p.range)}
+                    disabled={presetRange === null}
+                    title={presetRange === null ? "다음 달이라 조회할 수 없습니다" : undefined}
+                    onClick={() => presetRange && setRange(presetRange)}
                   >
                     {p.label}
                   </Button>
@@ -107,7 +124,8 @@ export function FilterSearch() {
                 type="date"
                 aria-label="시작일"
                 value={range.start}
-                min={today}
+                min={monthWindow.start}
+                max={monthWindow.end}
                 onChange={(e) => e.target.value && setRange((r) => ({ ...r, start: e.target.value }))}
               />
               <Input
@@ -115,6 +133,7 @@ export function FilterSearch() {
                 aria-label="종료일"
                 value={range.end}
                 min={range.start}
+                max={monthWindow.end}
                 onChange={(e) => e.target.value && setRange((r) => ({ ...r, end: e.target.value }))}
                 aria-invalid={Boolean(rangeError)}
               />
