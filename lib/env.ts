@@ -25,6 +25,21 @@ export function supabaseServerConfig() {
   return url && key ? { url, key } : null;
 }
 
+/**
+ * TikTok Login Kit app credentials (TikTok for Developers → app → Client key / Client secret).
+ * TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET are accepted as alternative spellings.
+ */
+export function tiktokCredentials() {
+  const clientKey = read("TICTOK_CLIENT_KEY") ?? read("TIKTOK_CLIENT_KEY");
+  const clientSecret = read("TICTOK_SECRET_KEY") ?? read("TIKTOK_CLIENT_SECRET");
+  return clientKey && clientSecret ? { clientKey, clientSecret } : null;
+}
+
+/** Optional override for the Login Kit redirect URI; it must match a URI registered in TikTok exactly. */
+export function tiktokRedirectUri() {
+  return read("TIKTOK_REDIRECT_URI");
+}
+
 const KAKAO_JS_KEY_NAMES = [
   "NEXT_PUBLIC_KAKAO_JS_KEY",
   "NEXT_PUBLIC_KAKAO_JAVASCRIPT_KEY",
