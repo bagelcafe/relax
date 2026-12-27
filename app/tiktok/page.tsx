@@ -64,12 +64,16 @@ export default async function TikTokPage({ searchParams }: { searchParams: Promi
         </a>
       )}
 
-      <p className="text-xs text-muted-foreground">
-        <a href="/terms.html" className="underline underline-offset-4">
+      <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <a href="/" className="underline underline-offset-4 hover:text-foreground">
+          &larr; 홈으로 돌아가기
+        </a>
+        <span aria-hidden>·</span>
+        <a href="/terms.html" className="underline underline-offset-4 hover:text-foreground">
           이용약관
-        </a>{" "}
-        ·{" "}
-        <a href="/privacy.html" className="underline underline-offset-4">
+        </a>
+        <span aria-hidden>·</span>
+        <a href="/privacy.html" className="underline underline-offset-4 hover:text-foreground">
           개인정보처리방침
         </a>
       </p>
