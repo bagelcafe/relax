@@ -9,12 +9,20 @@
   h1 { font-size: 1.8rem; margin-bottom: 4px; }
   h2 { font-size: 1.15rem; margin-top: 2rem; }
   .meta { color: #666; font-size: 0.9rem; }
-  @media (prefers-color-scheme: dark) { body { background: #141414; color: #eaeaea; } .meta { color: #999; } }
+  a { color: #1a56db; text-underline-offset: 3px; }
+  nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-bottom: 16px; margin-bottom: 24px; border-bottom: 1px solid #e5e7eb; font-size: 0.95rem; }
+  nav .brand { font-weight: 600; text-decoration: none; color: inherit; }
+  footer { margin-top: 3rem; padding-top: 16px; border-top: 1px solid #e5e7eb; font-size: 0.9rem; color: #666; display: flex; flex-wrap: wrap; gap: 16px; }
+  @media (prefers-color-scheme: dark) { body { background: #141414; color: #eaeaea; } .meta, footer { color: #999; } a { color: #60a5fa; } nav, footer { border-color: #2e2e2e; } }
 </style>
 </head>
 <body>
+<nav aria-label="Primary navigation">
+  <a class="brand" href="/">Forest-guide</a>
+  <a href="/">&larr; Back to Homepage</a>
+</nav>
 <h1>Terms of Service</h1>
-<p class="meta">Forest-guide &middot; Last updated: December 19, 2026</p>
+<p class="meta">Forest-guide &middot; Last updated: December 27, 2026</p>
 
 <h2>1. Acceptance of Terms</h2>
 <p>By accessing or using Forest-guide (the "Service"), you agree to these Terms of Service. If you do not agree, please do not use the Service.</p>
@@ -52,5 +60,11 @@
 
 <h2>11. Contact</h2>
 <p>Questions about these Terms: <a href="mailto:bagelcafe@gmail.com">bagelcafe@gmail.com</a></p>
+
+<footer>
+  <a href="/">Home</a>
+  <a href="/terms.html">Terms of Service</a>
+  <a href="/privacy.html">Privacy Policy</a>
+</footer>
 </body>
 </html>
