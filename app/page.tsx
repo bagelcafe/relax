@@ -1,4 +1,4 @@
-import { RiCalendarCheckLine, RiChat3Line, RiEqualizerLine, RiGlobalLine } from "@remixicon/react";
+import { RiCalendarCheckLine, RiChat3Line, RiEqualizerLine, RiGlobalLine, RiTiktokLine } from "@remixicon/react";
 
 import { ChatPanel } from "@/components/chat/chat-panel";
 import { ForestDetailProvider } from "@/components/forest/forest-detail";
@@ -40,6 +40,15 @@ export default function Home() {
               >
                 <RiGlobalLine aria-hidden className="size-5 shrink-0" />
                 <span>숲나들e 공식 사이트</span>
+              </a>
+            </li>
+            <li>
+              <a
+                href="/tiktok"
+                className={`${PILL} transition-opacity hover:opacity-90 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}
+              >
+                <RiTiktokLine aria-hidden className="size-5 shrink-0" />
+                <span>TikTok 로그인</span>
               </a>
             </li>
           </ul>
