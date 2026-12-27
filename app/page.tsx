@@ -64,8 +64,19 @@ export default function Home() {
           </TabsContent>
         </Tabs>
 
-        <footer className="mt-auto border-t pt-4 text-muted-foreground">
-          빈방 정보는 숲나들e(foresttrip.go.kr) 기준이며 예약은 숲나들e에서 진행합니다. 예약률은 산림청 국립자연휴양림 예약정보(공공데이터포털)로 계산한 추정치입니다.
+        <footer className="mt-auto flex flex-col gap-2 border-t pt-4 text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <p>
+            빈방 정보는 숲나들e(foresttrip.go.kr) 기준이며 예약은 숲나들e에서 진행합니다. 예약률은 산림청 국립자연휴양림 예약정보(공공데이터포털)로 계산한 추정치입니다.
+          </p>
+          <nav aria-label="약관 및 정책" className="flex shrink-0 items-center gap-3 text-xs">
+            <a href="/terms.html" className="underline underline-offset-4 hover:text-foreground">
+              이용약관 (Terms of Service)
+            </a>
+            <span aria-hidden>·</span>
+            <a href="/privacy.html" className="underline underline-offset-4 hover:text-foreground">
+              개인정보처리방침 (Privacy Policy)
+            </a>
+          </nav>
         </footer>
       </div>
     </ForestDetailProvider>
